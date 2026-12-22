@@ -236,9 +236,17 @@
     height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
     background:var(--card);border-top:1px solid var(--line);
   }
-  .nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);font-weight:600}
+  .nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);font-weight:600}
   .nav button .ico{font-size:19px;line-height:1}
   .nav button.active{color:var(--brand)}
+
+  /* 百年照相馆看板 */
+  .studio-kpis{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .studio-kpi{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 11px}
+  .studio-kpi b{display:block;font-size:18px;font-weight:800;letter-spacing:.02em;color:var(--brand);font-variant-numeric:tabular-nums}
+  .studio-kpi span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+  .member-grid .mem-card.static{cursor:default}
+  .member-grid .mem-card.static:active{background:var(--bg)}
 
   /* org hub + back */
   .hub-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 15px}
@@ -451,6 +459,40 @@
     </div>
   </section>
 
+  <section id="view-studio" class="view" hidden>
+    <div class="card">
+      <div class="card-h"><h2>百年照相馆</h2><span class="hint" id="studioOpen">营业中</span></div>
+      <p class="hint" style="margin:-2px 0 11px">今日预约、拍摄队列、订单与当班。金额与名单均为示例，只在这页展示，不写入本机。</p>
+      <div class="studio-kpis" id="studioKpis"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>今日预约</h2><span class="hint" id="studioBookHint"></span></div>
+      <ul id="studioBookings" class="rec-list"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>拍摄队列</h2><span class="hint">按时间推进</span></div>
+      <ul id="studioQueue" class="rec-list"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>订单与营收</h2><span class="hint">示例快照</span></div>
+      <div id="studioRevenue"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>今日当班</h2><span class="hint">5 人当班</span></div>
+      <ul id="studioStaff" class="rec-list member-grid"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>客户与预约</h2><span class="hint" id="studioCustHint"></span></div>
+      <div id="studioFilters" class="chips"></div>
+      <ul id="studioCustomers" class="rec-list"></ul>
+    </div>
+  </section>
+
   <section id="view-org" class="view" hidden>
     <button type="button" class="hub-card" data-goto="org-dream">
       <span class="hub-ico">🌟</span>
@@ -615,6 +657,7 @@
   <button type="button" data-view="family"><span class="ico">🏠</span>家庭</button>
   <button type="button" data-view="career"><span class="ico">💼</span>事业</button>
   <button type="button" data-view="org"><span class="ico">👥</span>组织</button>
+  <button type="button" data-view="studio" aria-label="百年照相馆"><span class="ico">📷</span>照相馆</button>
 </nav>
 
 <div id="toast" class="toast" hidden></div>
@@ -1508,9 +1551,135 @@
       : '<li class="empty">这里还没有记录。</li>';
   }
 
+  /* ---------- 百年照相馆：经营看板（示例数据，不写入本机） ---------- */
+  var studioFilter = '全部';
+  function yuan(n){ return '¥'+String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function relDay(off){
+    if(off===0) return '今天';
+    if(off===1) return '明天';
+    if(off===-1) return '昨天';
+    var d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+off);
+    return (d.getMonth()+1)+'月'+d.getDate()+'日';
+  }
+  var STUDIO_BOOKINGS = [
+    {time:'09:30', name:'林晓雯', kind:'全家福', place:'一号棚', people:'4 人', status:'已到店'},
+    {time:'10:30', name:'周启明', kind:'证件照', place:'二号棚', people:'1 人', status:'拍摄中'},
+    {time:'13:00', name:'陈予安', kind:'婚纱外景', place:'西湖断桥', people:'2 人', status:'待拍摄'},
+    {time:'15:00', name:'苏晚', kind:'儿童周岁', place:'三号棚', people:'3 人', status:'待拍摄'},
+    {time:'16:30', name:'何叔', kind:'老照片翻拍', place:'修图室', people:'1 人', status:'已确认'},
+    {time:'18:00', name:'马太太', kind:'团体合影', place:'一号棚', people:'12 人', status:'待确认'}
+  ];
+  var STUDIO_QUEUE = [
+    {time:'09:30', name:'林晓雯', step:'化妆完成，等候主灯', status:'排队'},
+    {time:'10:30', name:'周启明', step:'证件照 · 第二套背景', status:'拍摄中'},
+    {time:'11:20', name:'赵可', step:'昨日婚纱精修交片', status:'修图中'},
+    {time:'13:00', name:'陈予安', step:'外景车已备，准点出发', status:'待出发'},
+    {time:'15:00', name:'苏晚', step:'周岁场景布景中', status:'布景'}
+  ];
+  var STUDIO_ORDERS = [
+    {name:'林晓雯', item:'全家福', pay:'全款已收', amount:1280},
+    {name:'周启明', item:'证件照', pay:'全款已收', amount:80},
+    {name:'苏晚', item:'儿童周岁', pay:'定金已收', amount:500},
+    {name:'马太太', item:'团体合影', pay:'定金已收', amount:800},
+    {name:'王磊', item:'形象照', pay:'全款已收', amount:680},
+    {name:'丁一', item:'证件加急', pay:'全款已收', amount:120}
+  ];
+  var STUDIO_STAFF = [
+    {role:'前台', name:'周念', duty:'接待与收银', status:'在岗'},
+    {role:'主摄', name:'马叔', duty:'棚拍 / 外景', status:'拍摄中'},
+    {role:'灯光', name:'阿凯', duty:'一号棚', status:'在岗'},
+    {role:'化妆', name:'林姐', duty:'造型与补妆', status:'在岗'},
+    {role:'修图', name:'小陈', duty:'精修交片', status:'在岗'}
+  ];
+  var STUDIO_CUSTOMERS = [
+    {name:'林晓雯', pkg:'全家福', price:1280, off:0, time:'09:30', status:'已到店', note:'四口之家，暖色调'},
+    {name:'周启明', pkg:'证件照', price:80, off:0, time:'10:30', status:'拍摄中', note:'蓝底，当日出片'},
+    {name:'陈予安', pkg:'婚纱外景', price:6800, off:0, time:'13:00', status:'待拍摄', note:'西湖外景，尾款待收'},
+    {name:'苏晚', pkg:'儿童周岁', price:1680, off:0, time:'15:00', status:'待拍摄', note:'场景已布，自带蛋糕'},
+    {name:'何叔', pkg:'老照片翻拍', price:260, off:0, time:'16:30', status:'已确认', note:'三张底片，不裁切'},
+    {name:'马太太', pkg:'团体合影', price:2400, off:0, time:'18:00', status:'待确认', note:'十二人，一号棚'},
+    {name:'钱女士', pkg:'艺术写真', price:2180, off:1, time:'10:00', status:'已确认', note:'妆造约四十分钟'},
+    {name:'吴家', pkg:'全家福', price:1580, off:2, time:'14:00', status:'已确认', note:'祖孙三代'},
+    {name:'沈奶奶', pkg:'翻拍加框', price:420, off:-1, time:'15:00', status:'待取片', note:'三张老照片已修完'},
+    {name:'郑先生', pkg:'形象照', price:480, off:3, time:'11:00', status:'待确认', note:'半身，深色西装'}
+  ];
+  var STUDIO_FILTERS = ['全部','今日','待拍摄','待取片'];
+  function studioCustMatch(c, f){
+    if(f==='今日') return c.off===0;
+    if(f==='待拍摄') return c.status==='待拍摄';
+    if(f==='待取片') return c.status==='待取片';
+    return true;
+  }
+  function renderStudio(){
+    if(!$('#studioKpis')) return;
+    var received = 0;
+    STUDIO_ORDERS.forEach(function(o){ received += o.amount; });
+    var month = 186420, goal = 220000, due = 23800;
+    var pct = Math.round(month / goal * 100);
+    var kpis = [
+      {n: STUDIO_BOOKINGS.length+' 组', l:'今日预约'},
+      {n: STUDIO_QUEUE.length+' 档', l:'拍摄队列'},
+      {n: yuan(received), l:'今日已收'},
+      {n: yuan(due), l:'待收款'}
+    ];
+    $('#studioKpis').innerHTML = kpis.map(function(k){
+      return '<div class="studio-kpi"><b>'+esc(k.n)+'</b><span>'+esc(k.l)+'</span></div>';
+    }).join('');
+    $('#studioOpen').textContent = '周'+('日一二三四五六'[new Date().getDay()])+' · 营业中';
+    $('#studioBookHint').textContent = STUDIO_BOOKINGS.length+' 组';
+    $('#studioBookings').innerHTML = STUDIO_BOOKINGS.map(function(b){
+      return '<li class="rec"><div class="rec-main">'
+        + '<div><span class="rec-tag">'+esc(b.status)+'</span><span class="rec-date">'+esc(b.time)+'</span></div>'
+        + '<div class="rec-title">'+esc(b.name)+' · '+esc(b.kind)+'</div>'
+        + '<div class="rec-sub">'+esc(b.place)+' · '+esc(b.people)+'</div>'
+        + '</div></li>';
+    }).join('');
+    $('#studioQueue').innerHTML = STUDIO_QUEUE.map(function(q){
+      return '<li class="rec"><div class="rec-main">'
+        + '<div><span class="rec-tag">'+esc(q.status)+'</span><span class="rec-date">'+esc(q.time)+'</span></div>'
+        + '<div class="rec-title">'+esc(q.name)+'</div>'
+        + '<div class="rec-sub">'+esc(q.step)+'</div>'
+        + '</div></li>';
+    }).join('');
+    var orderHtml = STUDIO_ORDERS.map(function(o){
+      return '<li class="rec"><div class="rec-main">'
+        + '<div class="rec-title">'+esc(o.name)+' · '+esc(o.item)+'</div>'
+        + '<div class="rec-sub">'+esc(o.pay)+'</div>'
+        + '</div><div class="rec-acts"><span class="rec-title">'+esc(yuan(o.amount))+'</span></div></li>';
+    }).join('');
+    $('#studioRevenue').innerHTML =
+      '<div class="studio-kpis" style="margin-bottom:10px">'
+      + '<div class="studio-kpi"><b>'+esc(yuan(month))+'</b><span>本月已收</span></div>'
+      + '<div class="studio-kpi"><b>'+esc(yuan(goal))+'</b><span>本月目标</span></div>'
+      + '</div>'
+      + '<div class="bar"><i style="width:'+pct+'%"></i></div>'
+      + '<p class="chart-cap">已完成 '+pct+'% · 今日流水 '+esc(yuan(received))+'</p>'
+      + '<ul class="rec-list" style="margin-top:4px">'+orderHtml+'</ul>';
+    $('#studioStaff').innerHTML = STUDIO_STAFF.map(function(s){
+      return '<li class="mem-card static"><div class="mem-main">'
+        + '<div class="mem-name">'+esc(s.name)+'</div>'
+        + '<div class="mem-buddy">'+esc(s.role)+' · '+esc(s.duty)+'</div>'
+        + '<div class="mem-bday">'+esc(s.status)+'</div>'
+        + '</div></li>';
+    }).join('');
+    var shown = STUDIO_CUSTOMERS.filter(function(c){ return studioCustMatch(c, studioFilter); });
+    $('#studioFilters').innerHTML = STUDIO_FILTERS.map(function(f){
+      return '<button type="button" class="fchip'+(f===studioFilter?' active':'')+'" data-studio-filter="'+esc(f)+'">'+esc(f)+'</button>';
+    }).join('');
+    $('#studioCustHint').textContent = shown.length+' 位';
+    $('#studioCustomers').innerHTML = shown.length ? shown.map(function(c){
+      return '<li class="rec"><div class="rec-main">'
+        + '<div><span class="rec-tag">'+esc(c.status)+'</span><span class="rec-date">'+esc(relDay(c.off)+' '+c.time)+'</span></div>'
+        + '<div class="rec-title">'+esc(c.name)+' · '+esc(c.pkg)+'</div>'
+        + '<div class="rec-sub">'+esc(c.note)+' · '+esc(yuan(c.price))+'</div>'
+        + '</div></li>';
+    }).join('') : '<li class="empty">这个筛选下没有客户。</li>';
+  }
+
   function render(){
     renderHeader(); renderBriefs(); renderToday(); renderNotes(); loadMuseSummary(); loadReports(); renderOrgHub();
     renderRecs(); renderSOP(); renderGrowthChart(); renderCalendar(); renderTeam75Coaches(); renderTeam75BuddyPairs(); renderTeam75Birthdays();
+    renderStudio();
   }
 
   /* 缪斯的总结：读取 summaries/YYYY-MM-DD.md，读不到就安静隐藏 */
@@ -1599,7 +1768,9 @@
     if(tog){ var tl = tog.closest('li'); if(tl) toggleTodo(tl.dataset.id); return; }
     var clo = t.closest('[data-act="close"]');
     if(clo){ var cl = clo.closest('li'); if(cl) toggleNoteClosed(cl.dataset.id); return; }
-    var chip = t.closest('.fchip');
+    var sf = t.closest('[data-studio-filter]');
+    if(sf){ studioFilter = sf.dataset.studioFilter; renderStudio(); return; }
+    var chip = t.closest('#tagFilters .fchip');
     if(chip){ activeFilter = chip.dataset.tag; renderNotes(); return; }
     var dr = t.closest('[data-act="delRec"]');
     if(dr){ delRec(dr.dataset.key, dr.dataset.id); return; }
